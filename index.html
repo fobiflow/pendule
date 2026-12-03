@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Pendule d'échecs</title>
+<meta name="theme-color" content="#0e0e10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Pendule">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@500;600&display=swap">
+<style>
+/* VOICE: a sturdy tournament chess clock, nothing extra
+   IDEA: the two-faced mechanical clock between the players; top face turned to the partner
+   PICTURE: the two clock faces fill the whole screen, digits huge
+   COLOUR and TYPE: charcoal body, saffron lit face for the running side, red when time is short; Barlow Condensed digits
+   LAYOUT: two halves stacked, top rotated 180°, thin control bar in the middle */
+:root{color-scheme:dark;--body:#17171a;--face:#232328;--dim:#8a8a93;--lit:#ffb000;--litInk:#1a1305;--red:#e5383b;--bar:#0e0e10;--ink:#f2f2f4}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bar);color:var(--ink);font:16px/1.4 Barlow,system-ui,sans-serif;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.app{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto minmax(0,1fr);padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);gap:0}
+.side{position:relative;margin:8px;border:0;border-radius:22px;background:var(--face);color:var(--dim);display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;font:inherit;transition:background .18s,color .18s;box-shadow:inset 0 -6px 0 rgba(0,0,0,.35)}
+.side:focus-visible{outline:3px solid var(--lit);outline-offset:3px}
+.side.top{transform:rotate(180deg)}
+.side.on{background:var(--lit);color:var(--litInk)}
+.side.low.on{background:var(--red);color:#fff}
+.side.flag{background:var(--red);color:#fff}
+.side.win{opacity:.55}
+.t{font-family:"Barlow Condensed",sans-serif;font-weight:700;font-size:clamp(72px,26vw,180px);line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.meta{margin-top:10px;font-size:15px;font-weight:600;opacity:.85}
+.hint{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:14px;opacity:.7}
+.bar{display:flex;align-items:center;justify-content:center;gap:14px;padding:2px 12px}
+.bar button,.dlg button{min-width:52px;height:48px;border-radius:14px;border:1px solid #33333a;background:#1d1d22;color:var(--ink);font:600 15px Barlow,sans-serif;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.bar button:focus-visible,.dlg button:focus-visible{outline:3px solid var(--lit);outline-offset:2px}
+.bar button:disabled{opacity:.35}
+.bar svg{width:22px;height:22px;fill:currentColor}
+.cfg{font-size:14px;color:var(--dim);min-width:70px;text-align:center}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+.ov.show{display:flex}
+.dlg{background:#1b1b20;border:1px solid #2e2e35;border-radius:20px;padding:22px;width:min(420px,100%);max-height:90dvh;overflow:auto}
+.dlg h2{margin:0 0 14px;font:700 26px "Barlow Condensed",sans-serif}
+.dlg h3{margin:16px 0 8px;font-size:14px;color:var(--dim);font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(70px,1fr));gap:8px}
+.dlg .grid button.sel{background:var(--lit);color:var(--litInk);border-color:var(--lit)}
+.row{display:flex;gap:10px;margin-top:20px}
+.row button{flex:1}
+.dlg .go{background:var(--lit);color:var(--litInk);border-color:var(--lit)}
+.ask p{margin:0 0 6px;font-size:17px}
+@media (prefers-reduced-motion:reduce){.side{transition:none}}
+</style>
+</head>
+<body>
+<div class="app">
+  <button class="side top" id="p0" aria-label="Joueur du haut"><span class="t" id="t0">5:00</span><span class="meta" id="m0">0 coup</span><span class="hint" id="h0"></span></button>
+  <div class="bar">
+    <span class="cfg" id="cfg">5 min</span>
+    <button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24" id="pIco"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="reset" aria-label="Recommencer"><svg viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+    <button id="set" aria-label="Réglages"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7 7 0 0 0-1.7-1L15 3h-4l-.4 2.9a7 7 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7 7 0 0 0 1.7 1L11 21h4l.4-2.9a7 7 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
+  </div>
+  <button class="side" id="p1" aria-label="Joueur du bas"><span class="t" id="t1">5:00</span><span class="meta" id="m1">0 coup</span><span class="hint" id="h1"></span></button>
+</div>
+
+<div class="ov" id="ovSet" role="dialog" aria-modal="true" aria-labelledby="setT">
+  <div class="dlg">
+    <h2 id="setT">Cadence</h2>
+    <h3>Temps par joueur</h3>
+    <div class="grid" id="gMin"></div>
+    <h3>Ajout par coup (incrément)</h3>
+    <div class="grid" id="gInc"></div>
+    <h3>Son</h3>
+    <div class="grid" id="gSnd"></div>
+    <div class="row"><button id="cancel">Annuler</button><button class="go" id="apply">Appliquer</button></div>
+  </div>
+</div>
+
+<div class="ov" id="ovAsk" role="dialog" aria-modal="true">
+  <div class="dlg ask">
+    <p>Recommencer la partie ?</p>
+    <div class="row"><button id="no">Non</button><button class="go" id="yes">Oui</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const MINS=[1,3,5,10,15,30],INCS=[0,2,3,5,10];
+let cfg={min:5,inc:0,snd:true};
+try{const s=JSON.parse(localStorage.getItem('pendule'));if(s&&MINS.includes(s.min)&&INCS.includes(s.inc))cfg={...cfg,...s}}catch(e){}
+
+let time,active,running,moves,flag,last,raf,ctx,lock;
+const sides=[$('p0'),$('p1')];
+
+function init(){
+  time=[cfg.min*60000,cfg.min*60000];active=null;running=false;moves=[0,0];flag=null;
+  $('cfg').textContent=cfg.min+' min'+(cfg.inc?' + '+cfg.inc+' s':'');
+  render();
+}
+function fmt(ms){
+  ms=Math.max(0,ms);
+  if(ms<10000)return (Math.floor(ms/100)/10).toFixed(1);
+  const s=Math.ceil(ms/1000),h=Math.floor(s/3600),m=Math.floor(s%3600/60),r=s%60;
+  return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(r).padStart(2,'0');
+}
+function render(){
+  for(let i=0;i<2;i++){
+    const el=sides[i];
+    $('t'+i).textContent=fmt(time[i]);
+    $('m'+i).textContent=flag===i?'Temps écoulé':flag!==null?'Victoire au temps':moves[i]+(moves[i]>1?' coups':' coup');
+    el.classList.toggle('on',active===i&&flag===null);
+    el.classList.toggle('low',time[i]<20000);
+    el.classList.toggle('flag',flag===i);
+    el.classList.toggle('win',flag!==null&&flag!==i);
+    $('h'+i).textContent=active===null&&flag===null?'Touchez ici pour lancer l’horloge de l’autre':(!running&&active!==null&&flag===null?'En pause':'');
+  }
+  $('pIco').innerHTML=running?'<path d="M7 5h4v14H7zM13 5h4v14h-4z"/>':'<path d="M8 5v14l11-7z"/>';
+  $('pause').setAttribute('aria-label',running?'Pause':'Reprendre');
+  $('pause').disabled=active===null||flag!==null;
+}
+function tick(now){
+  if(!running)return;
+  time[active]-=now-last;last=now;
+  if(time[active]<=0){time[active]=0;flag=active;running=false;beep(220,.5);buzz([200,100,200]);release();}
+  render();
+  if(running)raf=requestAnimationFrame(tick);
+}
+function start(){last=performance.now();running=true;cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);grab();}
+function stop(){if(running){time[active]-=performance.now()-last;}running=false;cancelAnimationFrame(raf);release();}
+
+function press(i){
+  if(flag!==null)return;
+  if(active===null){active=1-i;start();click();render();return}
+  if(active!==i)return;
+  if(!running){start();render();return}
+  time[i]-=performance.now()-last;
+  if(time[i]<=0){tick(performance.now());return}
+  moves[i]++;time[i]+=cfg.inc*1000;active=1-i;last=performance.now();click();render();
+}
+sides.forEach((el,i)=>el.addEventListener('pointerdown',e=>{e.preventDefault();press(i)}));
+sides.forEach((el,i)=>el.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();press(i)}}));
+document.addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('button'))return;if(e.key===' '&&active!==null)press(active)});
+
+$('pause').onclick=()=>{if(active===null||flag!==null)return;running?stop():start();render()};
+$('reset').onclick=()=>{if(active===null&&flag===null){init();return}const was=running;stop();render();$('ovAsk').classList.add('show');$('ovAsk').dataset.was=was?'1':''};
+$('no').onclick=()=>{$('ovAsk').classList.remove('show');if($('ovAsk').dataset.was)start();render()};
+$('yes').onclick=()=>{$('ovAsk').classList.remove('show');init()};
+
+let draft;
+function grid(id,vals,key,lab){
+  $(id).innerHTML=vals.map(v=>`<button data-v="${v}" class="${draft[key]===v?'sel':''}">${lab(v)}</button>`).join('');
+  $(id).onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.v;draft[key]=v==='true'?true:v==='false'?false:+v;drawSet()};
+}
+function drawSet(){
+  grid('gMin',MINS,'min',v=>v+' min');
+  grid('gInc',INCS,'inc',v=>v?'+'+v+' s':'Aucun');
+  grid('gSnd',[true,false],'snd',v=>v?'Activé':'Coupé');
+}
+$('set').onclick=()=>{if(running){stop();render()}draft={...cfg};drawSet();$('ovSet').classList.add('show')};
+$('cancel').onclick=()=>$('ovSet').classList.remove('show');
+$('apply').onclick=()=>{cfg={...draft};try{localStorage.setItem('pendule',JSON.stringify(cfg))}catch(e){}$('ovSet').classList.remove('show');init()};
+
+function beep(f,d){
+  if(!cfg.snd)return;
+  try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();
+    const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.type='square';
+    g.gain.setValueAtTime(.08,ctx.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+d);
+    o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+d);}catch(e){}
+}
+function click(){beep(880,.05);buzz(15)}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+async function grab(){try{if(!lock&&navigator.wakeLock)lock=await navigator.wakeLock.request('screen')}catch(e){}}
+function release(){try{lock&&lock.release()}catch(e){}lock=null}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&running)grab()});
+
+init();
+if('serviceWorker' in navigator&&window.isSecureContext&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
